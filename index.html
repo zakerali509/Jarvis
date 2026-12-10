@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<style>
+  body { background:#0b0f1a; color:#e6f1ff; font-family:sans-serif; text-align:center; padding:20px; }
+  h1 { color:#4fc3f7; }
+  button { background:#4fc3f7; color:#000; border:0; border-radius:50%; width:120px; height:120px; font-size:18px; margin:20px; }
+  #out { background:#141b2d; border-radius:12px; padding:15px; min-height:100px; text-align:right; direction:rtl; font-size:18px; }
+  #key { width:90%; padding:10px; margin-bottom:10px; }
+</style>
+</head>
+<body>
+<h1>Jarvis</h1>
+<input id="key" type="password" placeholder="Gemini API key یہاں ڈالیں">
+<br>
+<button id="mic">بولیں</button>
+<div id="out">میں سن رہا ہوں...</div>
+
+<script>
+const out = document.getElementById("out");
+const keyBox = document.getElementById("key");
+keyBox.value = localStorage.getItem("gkey") || "";
+keyBox.onchange = () => localStorage.setItem("gkey", keyBox.value);
+
+// ایپس کھولنے کے لنک
+const apps = [
+  { names: ["انسٹاگرام", "instagram", "इंस्टाग्राम"], link: "intent://instagram.com/#Intent;package=com.instagram.android;scheme=https;end" },
+  { names: ["واٹس ایپ", "whatsapp", "व्हाट्सएप"], link: "https://wa.me/" },
+  { names: ["سنیپ چیٹ", "snapchat", "स्नैपचैट"], link: "intent://snapchat.com/#Intent;package=com.snapchat.android;scheme=https;end" },
+  { names: ["جیمنی", "gemini", "जेमिनी"], link: "https://gemini.google.com" },
+  { names: ["کلاڈ", "claude", "क्लाउड"], link: "https://claude.ai" },
+  { names: ["چیٹ جی پی ٹی", "chatgpt", "चैट जीपीटी"], link: "https://chatgpt.com" },
+  { names: ["گیلری", "gallery", "गैलरी"], link: "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end" }
+];
+
+function digitsOnly(t) {
+  const map = { "۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
+  return t.replace(/[۰-۹]/g, c => map[c]).replace(/[^0-9+]/g, "");
+}
+
+// حکم کو پہچاننا: ایپ کھولنا یا کال کرنا
+function handleCommand(q) {
+  const low = q.toLowerCase();
+  const openWords = ["کھولو", "کھول", "open", "खोलो", "खोल"];
+  const callWords = ["کال", "call", "कॉल", "फोन"];
+
+  if (callWords.some(w => low.includes(w))) {
+    const num = digitsOnly(q);
+    if (num.length >= 5) {
+      out.textContent = "ڈائلر کھول رہا ہوں: " + num;
+      speak("ڈائلر کھول رہا ہوں");
+      window.location.href = "tel:" + num;
+      return true;
+    }
+  }
+  if (openWords.some(w => low.includes(w))) {
+    for (const a of apps) {
+      if (a.names.some(n => low.includes(n.toLowerCase()))) {
+        out.textContent = "کھول رہا ہوں: " + a.names[0];
+        speak("کھول رہا ہوں");
+        window.location.href = a.link;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+async function btcPrice() {
+  const r = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT");
+  const d = await r.json();
+  return d.price;
+}
+
+async function ask(text) {
+  const price = await btcPrice();
+  const prompt = "آپ جارویس ہیں، ٹریڈنگ میں مدد کرنے والا اردو اسسٹنٹ۔ مختصر جواب دیں۔ ٹریڈنگ کے الفاظ جیسے Bitcoin، support، resistance انگریزی میں رکھیں۔ ابھی Bitcoin کی قیمت " + price + " ڈالر ہے۔ سوال: " + text;
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + keyBox.value, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+  });
+  const d = await r.json();
+  return d.candidates[0].content.parts[0].text;
+}
+
+function speak(t) {
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = "ur-PK";
+  speechSynthesis.speak(u);
+}
+
+document.getElementById("mic").onclick = () => {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new R();
+  rec.lang = "ur-PK";
+  rec.onresult = async (e) => {
+    const q = e.results[0][0].transcript;
+    out.textContent = "آپ: " + q;
+    if (handleCommand(q)) return;
+    try {
+      const a = await ask(q);
+      out.textContent = a;
+      speak(a);
+    } catch (err) {
+      out.textContent = "غلطی: " + err;
+    }
+  };
+  rec.start();
+  out.textContent = "سن رہا ہوں...";
+};
+</script>
+</body>
+</html>
